@@ -10,7 +10,7 @@ set(sources
     "include/owh/platform/result.hpp"
     "include/owh/platform/mutex.hpp"
     "include/owh/platform/actor_signals.hpp")
-list(APPEND sources "include/owh/platform/pe_image.hpp")
+list(APPEND sources "include/owh/platform/pe_image.hpp" "include/owh/platform/module_snapshot.hpp")
 add_library(owh_platform STATIC ${sources})
 owh_configure_native(owh_platform)
 target_include_directories(owh_platform PUBLIC "include")

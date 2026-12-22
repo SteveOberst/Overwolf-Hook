@@ -2,6 +2,7 @@
 
 #include <owh/overwolf/host_process.hpp>
 #include <owh/platform/handle.hpp>
+#include <owh/platform/module_snapshot.hpp>
 #include <owh/platform/pe_image.hpp>
 #include <owh/platform/result.hpp>
 #include <windows.h>
@@ -113,7 +114,7 @@ struct Module {
     size_t size = 0;
 };
 Module consumer_module(uint32_t pid) {
-    Handle snapshot(CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid));
+    Handle snapshot(platform::module_snapshot(pid));
     if (!snapshot)
         fail_win32(OWH_SYSTEM_ERROR, GetLastError(), discovery_stage);
     MODULEENTRY32W entry{};
