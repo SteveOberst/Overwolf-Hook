@@ -105,6 +105,7 @@ Source creation, publication, and display have different prerequisites:
 
 | Symptom | What to check |
 | --- | --- |
+| Overlay creation returns `AGENT_NOT_READY` | Overwolf has not loaded its overlay component yet, which is common right after attach. Wait briefly and try again. `INCOMPATIBLE` means the component is loaded but was not recognized. |
 | Overlay source is not visible | A successful commit only queues a pixel-buffer image. `READY` or `PUBLISHED` reports source/publisher acceptance, not display. Check game compatibility, Overwolf overlay settings, image alpha, geometry, and row stride. |
 | `OPT_IN_REQUIRED` for D3D11 | Set `OWH_EXPERIMENTAL_D3D11_SHARED_TEXTURE` in initialized `ClientOptions` before attach. Review the [shared-texture limits](overlays/shared-textures.md). |
 | D3D11 texture bind fails | Check [allocation requirements](overlays/shared-textures.md#prepare-the-allocation), adapter LUID, legacy token, and completion of initial GPU work. Capability queries do not import a texture. |

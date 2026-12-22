@@ -829,6 +829,19 @@ int main() {
     setvbuf(stdout, nullptr, _IONBF, 0);
     setvbuf(stderr, nullptr, _IONBF, 0);
     executor_failure_cases();
+    // Right after attach, Overwolf has not loaded its agent yet. Creation must
+    // report the same retryable status as the capability query.
+    {
+        LifetimeAdmission unresolved;
+        OverlayHost early_host(unresolved);
+        owh_overlay_capabilities caps{};
+        caps.size = sizeof(caps);
+        early_host.fill_capabilities(caps, true);
+        CHECK(caps.pixel_buffer_status.status == OWH_AGENT_NOT_READY);
+        const core::Geometry geometry{sizeof(core::Geometry), 2, 2, 0, 0};
+        CHECK(early_host.create_pixel_buffer(geometry).result.status == OWH_AGENT_NOT_READY);
+        CHECK(early_host.create_shared_texture(geometry).result.status == OWH_AGENT_NOT_READY);
+    }
     FakeAgent agent;
     LifetimeAdmission admission;
     AdmissionFixture::initialize(admission, make_profile(agent));

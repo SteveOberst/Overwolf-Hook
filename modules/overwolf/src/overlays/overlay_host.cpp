@@ -94,25 +94,27 @@ struct OverlayHost::Impl : std::enable_shared_from_this<OverlayHost::Impl> {
                                         },
                                         [this] { stop_actor(); }});
     }
-    bool refresh_profile(bool shared_texture) noexcept {
+    owh_result refresh_profile(bool shared_texture) noexcept {
         const auto ready = [shared_texture](const ResolvedProfile &p) {
             return p.common && p.lifecycle && (shared_texture ? p.shared_texture_source : p.pixel_buffer_source);
         };
         if (ready(profile))
-            return true;
+            return make_result(OWH_OK);
+        // Overwolf loads its agent some time after attach. Until then nothing is
+        // known about compatibility, matching the capability query.
         HMODULE agent = GetModuleHandleW(L"OWAgent.dll");
         if (!agent)
-            return false;
+            return make_result(OWH_AGENT_NOT_READY, OWH_STAGE_PROFILE_RESOLVE);
         ResolvedProfile current{};
         if (!admission.resolve_profile(agent, current) || !ready(current))
-            return false;
+            return make_result(OWH_INCOMPATIBLE, OWH_STAGE_PROFILE_RESOLVE);
         try {
             auto adapter = std::make_shared<SourceAdapter>(admission, current);
             profile = current;
             source_adapter = std::move(adapter);
-            return true;
+            return make_result(OWH_OK);
         } catch (...) {
-            return false;
+            return make_result(OWH_RESOURCE_EXHAUSTED, OWH_STAGE_ALLOCATION);
         }
     }
     void stop_actor() noexcept {
@@ -149,8 +151,9 @@ struct NativeOverlay::Impl {
         : host(std::move(h)), geometry(g), kind(k) {}
 
     owh_result create() noexcept {
-        if (!host->refresh_profile(kind == OWH_OVERLAY_SHARED_TEXTURE))
-            return make_result(OWH_INCOMPATIBLE, OWH_STAGE_PROFILE_RESOLVE);
+        if (const auto resolved = host->refresh_profile(kind == OWH_OVERLAY_SHARED_TEXTURE);
+            resolved.status != OWH_OK)
+            return resolved;
         adapter = host->source_adapter;
         if (!host->admission.installed() && !host->admission.install_lifecycle_hooks(host->profile))
             return make_result(OWH_AGENT_NOT_READY, OWH_STAGE_AGENT_LIFETIME);
