@@ -158,9 +158,11 @@ struct NativeOverlay::Impl {
             return make_result(OWH_INCOMPATIBLE, OWH_STAGE_PROFILE_RESOLVE);
         if (kind == OWH_OVERLAY_SHARED_TEXTURE)
             return make_result(OWH_OK);
+        // The Agent ignores set_position until its first frame, then adopts the
+        // window's own position, so the window must start at the requested one.
         window =
             CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-                            host->class_name.c_str(), L"", WS_POPUP, 0, 0,
+                            host->class_name.c_str(), L"", WS_POPUP, geometry.left, geometry.top,
                             static_cast<int>(geometry.width), static_cast<int>(geometry.height),
                             nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
         if (!window)
@@ -230,8 +232,9 @@ owh_result NativeOverlay::bind(core::LegacySharedTexture texture, uint64_t budge
     }
     p->window = CreateWindowExW(
         WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-        p->host->class_name.c_str(), L"", WS_POPUP, 0, 0, static_cast<int>(p->geometry.width),
-        static_cast<int>(p->geometry.height), nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        p->host->class_name.c_str(), L"", WS_POPUP, p->geometry.left, p->geometry.top,
+        static_cast<int>(p->geometry.width), static_cast<int>(p->geometry.height), nullptr, nullptr,
+        GetModuleHandleW(nullptr), nullptr);
     if (!p->window)
         return make_result(OWH_SYSTEM_ERROR, OWH_STAGE_WINDOW, OWH_ERROR_WIN32, GetLastError());
     if (!SetLayeredWindowAttributes(p->window, 0, 0, LWA_ALPHA) ||
