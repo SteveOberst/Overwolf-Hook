@@ -32,6 +32,9 @@ endfunction()
 # Only Overwolf control has a fixture-specific implementation; share the rest.
 add_library(owh_client_objects OBJECT ${client_sources})
 owh_configure_client_implementation(owh_client_objects)
+if(OWH_BUILD_TOOLS)
+    target_compile_definitions(owh_client_objects PRIVATE OWH_PREFLIGHT_DIAGNOSTICS)
+endif()
 set_target_properties(owh_client_objects PROPERTIES FOLDER Native/Client)
 
 add_library(owh_client SHARED src/overwolf/control.cpp "${OWH_VERSION_RESOURCE}")

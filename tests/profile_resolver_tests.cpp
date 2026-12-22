@@ -24,7 +24,7 @@ constexpr DWORD names_rva = 0x6200;
 constexpr DWORD ordinals_rva = 0x6300;
 constexpr DWORD functions_rva = 0x6400;
 constexpr DWORD strings_rva = 0x6500;
-constexpr DWORD global_rva = 0x30000;
+constexpr DWORD global_rva = 0x28000;
 
 struct FunctionSpec {
     const char *export_name;
@@ -50,8 +50,60 @@ void apply_pattern(std::vector<uint8_t> &image, DWORD at, std::span<const int16_
         image[at + i] = pattern[i] < 0 ? 0x90 : static_cast<uint8_t>(pattern[i]);
 }
 
+// Executable shape of one lifecycle export. Each slot reference is the offset
+// of a RIP-relative displacement and of the instruction that follows it.
+struct SlotReference {
+    size_t displacement, next;
+    DWORD target = global_rva;
+};
+struct ExportCode {
+    std::vector<uint8_t> bytes;
+    std::vector<SlotReference> slots;
+};
+struct Lifecycle {
+    ExportCode run, clear, unhook;
+};
+// Export shape through Overwolf 0.317: the forwarders end in tail jumps.
+Lifecycle tail_jump_lifecycle() {
+    return {{{0x40, 0x53, 0x48, 0x83, 0xec, 0x50,       // push rbx; sub rsp,50
+              0x8b, 0xd9,                               // mov ebx,ecx
+              0x48, 0x8b, 0x0d, 0,    0,    0,    0,    // mov rcx,[agent]
+              0x8b, 0xd3, 0x48, 0x8b, 0x01,             // mov edx,ebx; mov rax,[rcx]
+              0x48, 0x83, 0xc4, 0x50, 0x5b,             // add rsp,50; pop rbx
+              0x48, 0xff, 0x60, 0x10},                  // jmp [rax+10]
+             {{11, 15}}},
+            {{0x48, 0x83, 0xec, 0x48,                   // sub rsp,48
+              0x48, 0x8b, 0x0d, 0,    0,    0,    0,    // mov rcx,[agent]
+              0x48, 0x8b, 0x01, 0x48, 0x83, 0xc4, 0x48, // mov rax,[rcx]; add rsp,48
+              0x48, 0xff, 0x60, 0x20},                  // jmp [rax+20]
+             {{7, 11}}},
+            {{0x48, 0x83, 0xec, 0x48,                                     // sub rsp,48
+              0x48, 0x8b, 0x0d, 0,    0,    0,    0,                      // mov rcx,[agent]
+              0x48, 0x8b, 0x01, 0xba, 0x01, 0,    0,    0,    0xff, 0x10, // delete agent
+              0x48, 0xc7, 0x05, 0,    0,    0,    0,    0,    0,    0,    0, // agent = nullptr
+              0x48, 0x83, 0xc4, 0x48, 0xc3},
+             {{7, 11}, {24, 32}}}};
+}
+// Overwolf 0.318 pins OWAgent.dll before the dispatch and calls Init normally.
+Lifecycle pinned_call_lifecycle() {
+    auto result = tail_jump_lifecycle();
+    result.run = {{0x40, 0x53, 0x48, 0x83, 0xec, 0x50, // push rbx; sub rsp,50
+                   0x8b, 0xd9,                         // mov ebx,ecx
+                   0xb9, 0x05, 0,    0,    0,          // mov ecx,5
+                   0xff, 0x15, 0,    0,    0,    0,    // call [GetModuleHandleExW]
+                   0x85, 0xc0, 0x75, 0x06,             // test eax,eax; jne dispatch
+                   0x48, 0x83, 0xc4, 0x50, 0x5b, 0xc3, // failed: return
+                   0x48, 0x8b, 0x0d, 0,    0,    0,    0, // mov rcx,[agent]
+                   0x8b, 0xd3, 0x48, 0x8b, 0x01,       // mov edx,ebx; mov rax,[rcx]
+                   0xff, 0x50, 0x10,                   // call [rax+10]
+                   0x48, 0x83, 0xc4, 0x50, 0x5b, 0xc3},
+                  {{32, 36}}};
+    return result;
+}
+
 std::vector<uint8_t> build_image(bool duplicate_run = false, bool omit_source = false,
-                                 bool break_leaf = false, bool nonexec_source = false) {
+                                 bool break_leaf = false, bool nonexec_source = false,
+                                 const Lifecycle &lifecycle = tail_jump_lifecycle()) {
     using namespace overwolf_hook::overwolf::signatures::overlay;
     using namespace overwolf_hook::overwolf::signatures::lifecycle;
     std::vector<uint8_t> image(image_size, 0);
@@ -91,7 +143,7 @@ std::vector<uint8_t> build_image(bool duplicate_run = false, bool omit_source = 
 
     using namespace overwolf_hook::overwolf::signatures::overlay;
     using namespace overwolf_hook::overwolf::signatures::lifecycle;
-    std::array<FunctionSpec, 10> specs{
+    std::array<FunctionSpec, 7> specs{
         {{source_paint_export, view(source_paint_anchor_1), view(source_paint_anchor_2),
           view(source_paint_entry), 0x10000},
          {accelerated_paint_observer_export, view(accelerated_paint_observer_anchor_1),
@@ -103,12 +155,6 @@ std::vector<uint8_t> build_image(bool duplicate_run = false, bool omit_source = 
           view(register_window_entry), 0x10600},
          {nullptr, view(refresh_windows_anchor_1), view(refresh_windows_anchor_2),
           view(refresh_windows_entry), 0x10800},
-         {agent_run_export, view(agent_run_anchor_1), view(agent_run_anchor_2),
-          view(agent_run_entry), 0x10a00},
-         {agent_clear_export, view(agent_clear_anchor_1), view(agent_clear_anchor_2),
-          view(agent_clear_entry), 0x10c00},
-         {agent_unhook_export, view(agent_unhook_anchor_1), view(agent_unhook_anchor_2),
-          view(agent_unhook_entry), 0x10e00},
          {nullptr, view(main_agent_init_body_anchor_1), view(main_agent_init_body_anchor_2),
           view(main_agent_init_body_entry), 0x11000},
          {nullptr, view(main_agent_clear_body_anchor_1), view(main_agent_clear_body_anchor_2),
@@ -134,20 +180,27 @@ std::vector<uint8_t> build_image(bool duplicate_run = false, bool omit_source = 
             const DWORD load = spec.rva + first_at + 3;
             const int32_t disp = static_cast<int32_t>(global_rva) - static_cast<int32_t>(load + 7);
             put(image, load + 3, disp);
-        } else if (spec.rva == 0x10a00) {
-            const DWORD load = spec.rva + second_at;
-            const int32_t disp = static_cast<int32_t>(global_rva) - static_cast<int32_t>(load + 7);
-            put(image, load + 3, disp);
         }
         if (!spec.leaf)
             unwind.push_back({spec.rva, spec.rva + 0x100, 0});
         if (spec.export_name)
             exports.emplace_back(spec.export_name, spec.rva);
     }
+    const auto put_export = [&](const char *name, DWORD rva, const ExportCode &code) {
+        put(image, rva, code.bytes.data(), code.bytes.size());
+        for (const auto &slot : code.slots)
+            put(image, rva + slot.displacement,
+                static_cast<int32_t>(slot.target) - static_cast<int32_t>(rva + slot.next));
+        unwind.push_back({rva, rva + static_cast<DWORD>(code.bytes.size()), 0});
+        exports.emplace_back(name, rva);
+    };
+    put_export(agent_run_export, 0x10a00, lifecycle.run);
+    put_export(agent_clear_export, 0x10c00, lifecycle.clear);
+    put_export(agent_unhook_export, 0x10e00, lifecycle.unhook);
     if (omit_source)
         image[specs[0].rva + 16] ^= 0xff;
     if (duplicate_run)
-        unwind.push_back({specs[5].rva, specs[5].rva + 0x100, 0});
+        unwind.push_back({0x10a00, 0x10b00, 0});
     nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION].Size =
         static_cast<DWORD>(unwind.size() * sizeof(RUNTIME_FUNCTION));
     put(image, dos.e_lfanew, nt);
@@ -206,10 +259,14 @@ int main() {
          !overwolf_hook::platform::pe::rva_offset(raw, raw_nt, 0x100, 0x1100, 1, raw_offset) &&
          ok;
     const auto valid = overwolf_hook::overwolf::resolve_profile_image(good, base);
+    using SharedState = overwolf_hook::overwolf::OverlayRequirements::SharedState;
+    const auto incomplete = overwolf_hook::overwolf::resolve_profile_image({}, base);
+    ok = !incomplete.requirements.evaluated && valid.requirements.evaluated &&
+         valid.requirements.shared_state == SharedState::passed && ok;
     ok = check("unique prepared targets resolve", valid, true, true, true) &&
               valid.agent_global_slot == base + global_rva &&
               valid.source_global == base + global_rva && valid.set_position == base + 0x10400 &&
-              valid.agent_init == base + 0x11000;
+              valid.agent_init == base + 0x11000 && ok;
     // Exercise the production loaded-module path with an anonymous image: no
     // reviewed filename, version or hash exists for this allocation.
     auto *loaded = static_cast<uint8_t *>(
@@ -229,14 +286,16 @@ int main() {
          ok;
     VirtualFree(loaded, 0, MEM_RELEASE);
     const auto missing = build_image(false, true);
-    ok = check("missing pixel-buffer source is isolated",
-               overwolf_hook::overwolf::resolve_profile_image(missing, base), true, false, true) &&
-         ok;
+    const auto missing_pixel = overwolf_hook::overwolf::resolve_profile_image(missing, base);
+    ok = check("missing pixel-buffer source is isolated", missing_pixel, true, false, true) &&
+         missing_pixel.requirements.evaluated && !missing_pixel.requirements.pixel_buffer &&
+         missing_pixel.requirements.shared_texture && ok;
     const auto ambiguous = build_image(true);
-    ok = check("ambiguous lifecycle target is rejected",
-               overwolf_hook::overwolf::resolve_profile_image(ambiguous, base), false, true,
-               false) &&
-         ok;
+    const auto blocked = overwolf_hook::overwolf::resolve_profile_image(ambiguous, base);
+    ok = check("ambiguous lifecycle target is rejected", blocked, false, true, false) &&
+         blocked.requirements.evaluated && !blocked.lifecycle &&
+         blocked.requirements.shared_state == SharedState::unchecked &&
+         blocked.requirements.shared_texture && ok;
     const auto bad_leaf = build_image(false, false, true);
     ok =
         check("malformed leaf is rejected",
@@ -246,5 +305,53 @@ int main() {
     ok = check("targets in non-executable sections are rejected",
                overwolf_hook::overwolf::resolve_profile_image(nonexec, base), true, false, true) &&
          ok;
+
+    const auto resolve = [](const Lifecycle &lifecycle) {
+        return overwolf_hook::overwolf::resolve_profile_image(
+            build_image(false, false, false, false, lifecycle), base);
+    };
+    const auto pinned = resolve(pinned_call_lifecycle());
+    ok = check("pinned call-form runAgent resolves", pinned, true, true, true) &&
+         pinned.run_agent == base + 0x10a00 && pinned.agent_global_slot == base + global_rva && ok;
+
+    const auto rejects = [&](std::string_view label, auto &&change, bool lifecycle,
+                             SharedState state) {
+        auto shape = pinned_call_lifecycle();
+        change(shape);
+        const auto profile = resolve(shape);
+        const bool pass = !profile.common && !profile.shared_texture_source &&
+                          !profile.agent_global_slot && profile.lifecycle == lifecycle &&
+                          profile.requirements.shared_state == state;
+        std::cout << (pass ? "PASS " : "FAIL ") << label << '\n';
+        ok = pass && ok;
+    };
+    rejects("changed Init vtable slot is rejected",
+            [](Lifecycle &l) { l.run.bytes[43] = 0x18; }, false, SharedState::unchecked);
+    rejects("dropped runAgent argument is rejected",
+            [](Lifecycle &l) { l.run.bytes[36] = l.run.bytes[37] = 0x90; }, false,
+            SharedState::unchecked);
+    rejects("substituted runAgent argument is rejected",
+            [](Lifecycle &l) { l.run.bytes[37] = 0xd6; }, false, SharedState::unchecked);
+    rejects("additional Init argument is rejected",
+            [](Lifecycle &l) {
+                const std::array<uint8_t, 3> extra{0x45, 0x33, 0xc0}; // xor r8d,r8d
+                l.run.bytes.insert(l.run.bytes.begin() + 36, extra.begin(), extra.end());
+            },
+            false, SharedState::unchecked);
+    rejects("repeated Init dispatch is rejected",
+            [](Lifecycle &l) {
+                const std::vector<uint8_t> call(l.run.bytes.begin() + 29, l.run.bytes.begin() + 44);
+                l.run.bytes.insert(l.run.bytes.begin() + 44, call.begin(), call.end());
+                l.run.slots.push_back({47, 51});
+            },
+            false, SharedState::unchecked);
+    rejects("agent slot in executable memory is rejected",
+            [](Lifecycle &l) { l.run.slots[0].target = 0x18000; }, false, SharedState::unchecked);
+    rejects("missing slot reset in unhookAgent is rejected",
+            [](Lifecycle &l) { l.unhook.bytes[28] = 0x01; }, false, SharedState::unchecked);
+    rejects("clearAgent using another slot is rejected",
+            [](Lifecycle &l) { l.clear.slots[0].target += 8; }, true, SharedState::failed);
+    rejects("unhookAgent using another slot is rejected",
+            [](Lifecycle &l) { l.unhook.slots[1].target += 8; }, true, SharedState::failed);
     return ok ? 0 : 1;
 }
