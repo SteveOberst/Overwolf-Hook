@@ -6,7 +6,45 @@
 #include <owh/core/types.hpp>
 #include <owh/platform/result.hpp>
 #include <owh/platform/sha256.hpp>
+#ifdef OWH_PREFLIGHT_DIAGNOSTICS
+#include <cstdio>
+#endif
 using namespace overwolf_hook::client::detail;
+
+#ifdef OWH_PREFLIGHT_DIAGNOSTICS
+namespace {
+void print_profile_checks(const overwolf_hook::overwolf::ResolvedProfile &profile) noexcept {
+    wchar_t enabled[2]{};
+    if (GetEnvironmentVariableW(L"OWH_PREFLIGHT_DIAGNOSTICS", enabled, 2) != 1 ||
+        enabled[0] != L'1')
+        return;
+    const auto &checks = profile.requirements;
+    if (!checks.evaluated) {
+        std::fputs("Overlay preflight: inspection incomplete, individual checks unavailable\n",
+                   stderr);
+        return;
+    }
+    const auto status = [](bool passed) { return passed ? "pass" : "fail"; };
+    using SharedState = overwolf_hook::overwolf::OverlayRequirements::SharedState;
+    const auto state_status = checks.shared_state == SharedState::unchecked
+                                  ? "not checked (lifecycle prerequisite unavailable)"
+                                  : status(checks.shared_state == SharedState::passed);
+    std::fprintf(stderr,
+                 "Overlay preflight (individual checks)\n"
+                 "  Lifecycle: %s\n"
+                 "  Initialization and cleanup: %s\n"
+                 "  Shared overlay state: %s\n"
+                 "  Window management: %s\n"
+                 "  Positioning: %s\n"
+                 "  Pixel-buffer source: %s\n"
+                 "  Shared-texture source: %s\n",
+                 status(profile.lifecycle), status(checks.initialization),
+                 state_status, status(checks.window_management),
+                 status(checks.positioning), status(checks.pixel_buffer),
+                 status(checks.shared_texture));
+}
+} // namespace
+#endif
 
 owh_result __cdecl overwolf_hook::client::AttachedSession::check(
     const owh_client_options *input, owh_client_sanity_report *output) noexcept {
@@ -71,6 +109,9 @@ owh_result __cdecl overwolf_hook::client::AttachedSession::check(
             output->hash_status = make_result(OWH_SYSTEM_ERROR, OWH_STAGE_PROFILE_RESOLVE);
         const auto profile =
             overwolf_hook::overwolf::resolve_loaded_profile(static_cast<HMODULE>(image.address));
+#ifdef OWH_PREFLIGHT_DIAGNOSTICS
+        print_profile_checks(profile);
+#endif
         constexpr uint32_t targets = OWH_CHECK_COMMON_TARGETS | OWH_CHECK_LIFECYCLE_TARGETS |
                                      OWH_CHECK_PIXEL_BUFFER_TARGETS | OWH_CHECK_SHARED_TEXTURE_TARGETS;
         output->checked |= targets;

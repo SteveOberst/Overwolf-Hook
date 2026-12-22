@@ -16,4 +16,17 @@ inline constexpr std::array<std::int16_t, 17> main_agent_clear_body_anchor_2{
     0x48, 0x8b, 0xc8, 0xe8, -1, -1, -1, -1, 0x0f, 0xb6, 0xc3, 0x48, 0x83, 0xc4, 0x20, 0x5b, 0xc3};
 inline constexpr std::array<std::uint8_t, 6> main_agent_clear_body_entry{0x40, 0x53, 0x48,
                                                                          0x83, 0xec, 0x20};
+
+// The exports are thin forwarders to the current agent object. Their prologue,
+// logging, and tail-call form change between builds; these facts do not:
+//   runAgent:    agent->vtable[init_slot](agent, original_argument)
+//   clearAgent:  agent->vtable[clear_slot](agent)
+//   unhookAgent: delete agent; agent = nullptr
+// All three must use the same global agent slot.
+inline constexpr std::uint8_t agent_init_vtable_offset = 0x10;
+inline constexpr std::uint8_t agent_clear_vtable_offset = 0x20;
+// mov rax,[rcx]; mov edx,1; call [rax]; mov qword ptr [agent],0
+inline constexpr std::array<std::int16_t, 21> agent_release{
+    0x48, 0x8b, 0x01, 0xba, 0x01, 0x00, 0x00, 0x00, 0xff, 0x10, 0x48,
+    0xc7, 0x05, -1,   -1,   -1,   -1,   0x00, 0x00, 0x00, 0x00};
 } // namespace overwolf_hook::overwolf::signatures::lifecycle

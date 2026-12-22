@@ -1,6 +1,7 @@
 #include <owh/overwolf/overlays/lifetime_admission.hpp>
 #include <owh/overwolf/overlays/native_contract.hpp>
 #include <owh/overwolf/overlays/startup_bridge.hpp>
+#include <owh/overwolf/signatures/lifecycle_targets.hpp>
 #include <owh/platform/deadline.hpp>
 
 #include <windows.h>
@@ -47,8 +48,8 @@ bool validate_root_fields(const ResolvedProfile &profile, uint64_t &root) noexce
     uint64_t candidate = 0, vtable = 0, init = 0, clear = 0, refresher = 0;
     if (!safe_read(profile.agent_global_slot, &candidate, sizeof(candidate)) || !candidate ||
         !safe_read(candidate, &vtable, sizeof(vtable)) || !vtable ||
-        !safe_read(vtable + 0x10, &init, sizeof(init)) ||
-        !safe_read(vtable + 0x20, &clear, sizeof(clear)) ||
+        !safe_read(vtable + signatures::lifecycle::agent_init_vtable_offset, &init, sizeof(init)) ||
+        !safe_read(vtable + signatures::lifecycle::agent_clear_vtable_offset, &clear, sizeof(clear)) ||
         !safe_read(candidate + 0x2b8, &refresher, sizeof(refresher)) ||
         init != profile.agent_init || clear != profile.agent_clear || !refresher)
         return false;

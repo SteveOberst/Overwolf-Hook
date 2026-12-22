@@ -6,11 +6,26 @@
 #include <span>
 
 namespace overwolf_hook::overwolf {
+// Keep individual requirements separate from the combined capability checks.
+// An incomplete inspection provides no evidence about any individual requirement.
+struct OverlayRequirements {
+    enum class SharedState { unchecked, passed, failed };
+
+    bool evaluated = false;
+    bool window_management = false;
+    SharedState shared_state = SharedState::unchecked;
+    bool initialization = false;
+    bool positioning = false;
+    bool pixel_buffer = false;
+    bool shared_texture = false;
+};
+
 struct ResolvedProfile {
     bool common = false;
     bool pixel_buffer_source = false;
     bool shared_texture_source = false;
     bool lifecycle = false;
+    OverlayRequirements requirements{};
     uint64_t source_global = 0;
     uint64_t agent_global_slot = 0;
     uint64_t run_agent = 0;
