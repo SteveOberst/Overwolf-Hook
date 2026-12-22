@@ -1,3 +1,4 @@
+#include <windows.h>
 #include <overwolf_hook/abi/overlays.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -29,8 +30,16 @@ int main(void) {
     spec.height = height;
     spec.left = 64;
     spec.top = 64;
-    if (!checked("create overlay",
-                 owh_overlay_create_pixel_buffer(sdk, &spec, NULL, &overlay)))
+    /* Overwolf loads its overlay component some time after attach. Retry for
+     * up to 30 seconds while it is not ready. */
+    owh_result created;
+    for (int attempt = 0;; ++attempt) {
+        created = owh_overlay_create_pixel_buffer(sdk, &spec, NULL, &overlay);
+        if (created.status != OWH_AGENT_NOT_READY || attempt == 300)
+            break;
+        Sleep(100);
+    }
+    if (!checked("create overlay", created))
         goto cleanup;
 
     unsigned char image[width * height * 4];

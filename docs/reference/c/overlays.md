@@ -71,7 +71,7 @@ Allocates shared pixel-buffer slots and registers a source; null queue selects t
 --8<-- "docs/assets/generated/reference/owh_overlay_create_pixel_buffer.h"
 ```
 
-Initialize `spec` and any queue override. Supply a writable handle output; null queue selects defaults. Returns `OK` with an owned source, or argument, readiness, resource-budget, registration or transport failure.
+Initialize `spec` and any queue override. Supply a writable handle output; null queue selects defaults. Returns `OK` with an owned source, or argument, readiness, resource-budget, registration or transport failure. `AGENT_NOT_READY` means Overwolf has not finished loading its overlay component; wait briefly and try again.
 
 ## `owh_overlay_create_shared_texture`
 
@@ -81,7 +81,7 @@ Creates and binds an experimental source to a completed shared texture:
 --8<-- "docs/assets/generated/reference/owh_overlay_create_shared_texture.h"
 ```
 
-Initialize `spec` and the texture descriptor. Returns `OK` with an owned bound source; `OPT_IN_REQUIRED` without attach-time opt-in. A failed bind closes the newly created source and leaves the output null. Success confirms acceptance, not display.
+Initialize `spec` and the texture descriptor. Returns `OK` with an owned bound source; `OPT_IN_REQUIRED` without attach-time opt-in; `AGENT_NOT_READY` while Overwolf is still loading its overlay component. A failed bind closes the newly created source and leaves the output null. Success confirms acceptance, not display.
 
 ## `owh_overlay_create_unbound_shared_texture`
 

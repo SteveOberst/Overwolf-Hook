@@ -1,6 +1,8 @@
+import dev.sxlver.overwolfhook.NativeFailure;
 import dev.sxlver.overwolfhook.OverwolfHook;
 import dev.sxlver.overwolfhook.PixelBufferOverlay;
 import dev.sxlver.overwolfhook.model.OverlaySpec;
+import dev.sxlver.overwolfhook.model.OwhConstants;
 
 public final class FirstOverlay {
     private static void publishPanel(PixelBufferOverlay overlay, int width,
@@ -19,6 +21,23 @@ public final class FirstOverlay {
         overlay.submit(image);
     }
 
+    // Overwolf loads its overlay component some time after attach. Retry for up
+    // to 30 seconds while it is not ready; report every other failure at once.
+    private static PixelBufferOverlay createWhenReady(
+            OverwolfHook sdk, OverlaySpec spec)
+            throws NativeFailure, InterruptedException {
+        for (int attempt = 0;; ++attempt) {
+            try {
+                return sdk.overlays().createPixelBuffer(spec);
+            } catch (NativeFailure failure) {
+                if (failure.statusCode() != OwhConstants.OWH_AGENT_NOT_READY
+                        || attempt == 300)
+                    throw failure;
+            }
+            Thread.sleep(100);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         try (OverwolfHook sdk = OverwolfHook.open()) {
             // Restart mode may close and relaunch Overwolf; see the starter
@@ -32,7 +51,7 @@ public final class FirstOverlay {
                                        .setHeight(height)
                                        .setLeft(64)
                                        .setTop(64);
-                try (PixelBufferOverlay overlay = sdk.overlays().createPixelBuffer(spec)) {
+                try (PixelBufferOverlay overlay = createWhenReady(sdk, spec)) {
                     publishPanel(overlay, width, height);
                     System.out.println("Image submitted. Check the game " +
                                        "window, then press Enter to close.");

@@ -127,7 +127,9 @@ contract. See Microsoft's [legacy shared-token contract](https://learn.microsoft
 Create the overlay with the texture's dimensions, token, and LUID. The normal
 factory creates and binds together, closing the new source if binding fails.
 The C/Java/Kotlin snippets receive these values from your renderer; the C++
-sample constructs `binding` from its actual texture and device:
+sample constructs `binding` from its actual texture and device. Creation returns
+`AGENT_NOT_READY` until Overwolf has loaded its overlay component, so each sample
+[waits and tries again](first-overlay.md#wait-for-overwolfs-overlay-component):
 
 === "C"
 
@@ -138,12 +140,16 @@ sample constructs `binding` from its actual texture and device:
 === "C++"
 
     ```cpp
+    --8<-- "docs/assets/examples/cpp/shared_texture_overlay.cpp:create"
+
     --8<-- "docs/assets/examples/cpp/shared_texture_overlay.cpp:bind"
     ```
 
 === "Java"
 
     ```java
+    --8<-- "docs/assets/examples/java/BindCompletedTexture.java:create"
+
     --8<-- "docs/assets/examples/java/BindCompletedTexture.java:binding"
     --8<-- "docs/assets/examples/java/BindCompletedTexture.java:scope"
     ```
@@ -151,6 +157,8 @@ sample constructs `binding` from its actual texture and device:
 === "Kotlin"
 
     ```kotlin
+    --8<-- "docs/assets/examples/kotlin/BindCompletedTexture.kt:create"
+
     --8<-- "docs/assets/examples/kotlin/BindCompletedTexture.kt:binding"
     --8<-- "docs/assets/examples/kotlin/BindCompletedTexture.kt:scope"
     ```

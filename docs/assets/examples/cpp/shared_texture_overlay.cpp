@@ -6,9 +6,11 @@
 #include <dxgi.h>
 #include <wrl/client.h>
 #include <overwolf_hook/overwolf_hook.hpp>
+#include <chrono>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
 
 using Microsoft::WRL::ComPtr;
 
@@ -20,6 +22,25 @@ static void check_d3d(HRESULT result, const char *operation) {
         throw std::runtime_error(message.str());
     }
 }
+
+// --8<-- [start:create]
+// Overwolf loads its overlay component some time after attach. Retry for up to
+// 30 seconds while it is not ready; report every other failure at once.
+static auto create_when_ready(overwolf_hook::OverwolfHook &sdk,
+                              const owh_overlay_spec &spec,
+                              const owh_legacy_shared_texture &binding) {
+    for (int attempt = 0;; ++attempt) {
+        try {
+            return sdk.overlays().create_shared_texture(spec, binding);
+        } catch (const overwolf_hook::NativeError &failure) {
+            if (failure.result().status != OWH_AGENT_NOT_READY ||
+                attempt == 300)
+                throw;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+}
+// --8<-- [end:create]
 
 int main() {
     try {
@@ -111,7 +132,7 @@ int main() {
         spec.height = height;
         spec.left = 64;
         spec.top = 64;
-        auto overlay = sdk.overlays().create_shared_texture(spec, binding);
+        auto overlay = create_when_ready(sdk, spec, binding);
         // --8<-- [end:bind]
         // The texture/device/target stay alive and unchanged until close.
         std::cout << "Texture accepted. Enter the game and check the cyan "

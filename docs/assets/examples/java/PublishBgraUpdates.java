@@ -1,12 +1,32 @@
 package examples.overlays;
 
+import dev.sxlver.overwolfhook.NativeFailure;
 import dev.sxlver.overwolfhook.OverwolfHook;
+import dev.sxlver.overwolfhook.PixelBufferOverlay;
 import dev.sxlver.overwolfhook.model.OverlaySpec;
+import dev.sxlver.overwolfhook.model.OwhConstants;
 import java.util.Arrays;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 
 public final class PublishBgraUpdates {
+    // Overwolf loads its overlay component some time after attach. Retry for up
+    // to 30 seconds while it is not ready; report every other failure at once.
+    private static PixelBufferOverlay createWhenReady(
+            OverwolfHook sdk, OverlaySpec spec)
+            throws NativeFailure, InterruptedException {
+        for (int attempt = 0;; ++attempt) {
+            try {
+                return sdk.overlays().createPixelBuffer(spec);
+            } catch (NativeFailure failure) {
+                if (failure.statusCode() != OwhConstants.OWH_AGENT_NOT_READY
+                        || attempt == 300)
+                    throw failure;
+            }
+            Thread.sleep(100);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         int width = 256, height = 128;
         var console = new BufferedReader(new InputStreamReader(System.in));
@@ -15,7 +35,7 @@ public final class PublishBgraUpdates {
             try {
                 var spec = new OverlaySpec().setWidth(width)
                     .setHeight(height).setLeft(64).setTop(64);
-                try (var overlay = sdk.overlays().createPixelBuffer(spec)) {
+                try (var overlay = createWhenReady(sdk, spec)) {
                     byte[] image = new byte[width * height * 4];
                     for (int update = 0; update < 2; ++update) {
                         // --8<-- [start:draw]

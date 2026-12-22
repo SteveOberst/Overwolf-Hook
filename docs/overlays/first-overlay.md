@@ -119,6 +119,13 @@ Confirm that the orange panel appears with transparent margins at the source's
 configured position. Pressing Enter should remove this source. If it does not
 appear, follow [overlay display checks](../troubleshooting.md#separate-source-acceptance-from-display).
 
+## Wait for Overwolf's overlay component
+
+`attach()` can return before Overwolf has loaded its overlay component. Creating
+an overlay then fails with `AGENT_NOT_READY`. The example tries again every
+100 ms for about 30 seconds and reports any other failure immediately.
+`INCOMPATIBLE` is not a startup delay, so waiting does not resolve it.
+
 ## Understand the image contract
 
 The example draws a complete straight-alpha BGRA8 image in its own buffer, then

@@ -57,6 +57,10 @@ C++, `sdk.overlays().createPixelBuffer(spec)` in Java, or
 `owh_overlay_spec` / `OverlaySpec`; the [complete examples](#complete-example)
 include each language's setup and cleanup.
 
+Creation returns `AGENT_NOT_READY` until Overwolf has loaded its overlay
+component, which can happen shortly after `attach()`. The complete examples
+[wait and try again](first-overlay.md#wait-for-overwolfs-overlay-component).
+
 Omit `PixelBufferOverlayOptions` for the default: three shared slots and latest-image
 delivery. A newer image replaces an unread one when the renderer gets ahead of
 Overwolf. An in-flight read stays protected. You do not acquire slots or retry

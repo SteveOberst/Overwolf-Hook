@@ -1,3 +1,4 @@
+#include <windows.h>
 #include <overwolf_hook/abi/overlays.h>
 #include <stdio.h>
 
@@ -35,8 +36,15 @@ int show_completed_texture(uint64_t token_bits, uint32_t luid_low,
     texture.legacy_shared_token = token_bits;
     texture.adapter_luid_low = luid_low;
     texture.adapter_luid_high = luid_high;
-    result = owh_overlay_create_shared_texture(sdk, &spec, &texture,
-                                               &overlay);
+    /* Overwolf loads its overlay component some time after attach. Retry for
+     * up to 30 seconds while it is not ready. */
+    for (int attempt = 0;; ++attempt) {
+        result = owh_overlay_create_shared_texture(sdk, &spec, &texture,
+                                                   &overlay);
+        if (result.status != OWH_AGENT_NOT_READY || attempt == 300)
+            break;
+        Sleep(100);
+    }
     if (result.status != OWH_OK)
         goto cleanup;
     // --8<-- [end:bind]
