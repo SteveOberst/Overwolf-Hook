@@ -2,6 +2,8 @@
 
 [![Latest release](https://img.shields.io/github/v/release/SteveOberst/Overwolf-Hook?include_prereleases&label=release)](https://github.com/SteveOberst/Overwolf-Hook/releases)
 [![Windows x64](https://img.shields.io/badge/platform-Windows%20x64-0078D4)](https://SteveOberst.github.io/Overwolf-Hook/getting-started/installation/)
+[![Overwolf compatibility](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FSteveOberst%2FOverwolf-Hook%2Fcompat-status%2Fbadge-compat.json)](https://github.com/SteveOberst/Overwolf-Hook/tree/compat-status)
+[![Last compatibility check](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FSteveOberst%2FOverwolf-Hook%2Fcompat-status%2Fbadge-checked.json)](https://github.com/SteveOberst/Overwolf-Hook/tree/compat-status)
 [![MIT license](https://img.shields.io/github/license/SteveOberst/Overwolf-Hook)](LICENSE)
 
 **An independent Windows SDK for Overwolf game events, game state, and overlays.**
@@ -25,6 +27,9 @@ application as a native or JVM program.
 **The Overwolf desktop client is still required.** The SDK integrates with its
 main process and uses private Overwolf internals, so Overwolf updates can affect
 compatibility. It does not open, modify, or inject into game processes.
+
+New Overwolf versions are checked automatically. "No problems found" means the
+SDK still finds the internals it needs. It is a quick overview, not a guarantee.
 
 **[Read the documentation →](https://SteveOberst.github.io/Overwolf-Hook/)**
 

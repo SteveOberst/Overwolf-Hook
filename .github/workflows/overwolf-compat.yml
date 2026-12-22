@@ -1,0 +1,75 @@
+name: Overwolf compatibility
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: overwolf-compat
+  cancel-in-progress: false
+
+jobs:
+  check:
+    # Scheduled runs in forks would only publish a second, unrelated status.
+    if: github.repository == 'SteveOberst/Overwolf-Hook' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      STATUS_BRANCH: compat-status
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Load the previous status
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/compat"
+          # An unreachable remote must fail here instead of looking like a first run.
+          heads=$(git ls-remote --heads origin "$STATUS_BRANCH")
+          if [ -n "$heads" ]; then
+            git fetch --depth=1 origin "$STATUS_BRANCH"
+            git show FETCH_HEAD:status.json > "$RUNNER_TEMP/compat/previous.json"
+          fi
+      - name: Check published Overwolf versions
+        shell: bash
+        run: >
+          python tools/compat/watch.py
+          --state "$RUNNER_TEMP/compat/previous.json"
+          --output "$RUNNER_TEMP/compat/status"
+          --problems "$RUNNER_TEMP/compat/problems.json"
+      - name: Report new problems
+        shell: pwsh
+        run: |
+          $open = gh issue list --state open --limit 200 --json title | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($issue in (Get-Content "$env:RUNNER_TEMP/compat/problems.json" -Raw | ConvertFrom-Json)) {
+            if ($open.title -contains $issue.title) { continue }
+            $run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+            "$($issue.body)`n`nWorkflow run: $run" | gh issue create --title $issue.title --body-file -
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Publish the status
+        shell: bash
+        run: |
+          # The branch holds one generated commit, so checks add no history.
+          cat "$RUNNER_TEMP/compat/status/README.md" >> "$GITHUB_STEP_SUMMARY"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/compat/index"
+          for file in "$RUNNER_TEMP"/compat/status/*; do
+            blob=$(git hash-object -w --no-filters "$file")
+            git update-index --add --cacheinfo "100644,$blob,$(basename "$file")"
+          done
+          commit=$(git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit-tree "$(git write-tree)" -m 'chore: update Overwolf compatibility status')
+          git push --force origin "$commit:refs/heads/$STATUS_BRANCH"
