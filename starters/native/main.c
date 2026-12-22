@@ -1,3 +1,4 @@
+#include <windows.h>
 #include <overwolf_hook/abi/overlays.h>
 #include <overwolf_hook/abi/sdk.h>
 #include <stdio.h>
@@ -24,6 +25,19 @@ static int publish_panel(owh_overlay *overlay) {
         }
     }
     return checked("submit image", owh_overlay_submit_pixels(overlay, image, sizeof(image), 0, NULL, NULL, NULL));
+}
+
+/* Overwolf loads its overlay component some time after attach. Retry for up to
+ * 30 seconds while it is not ready; report every other failure at once. */
+static owh_result create_when_ready(owh_sdk *sdk, const owh_overlay_spec *spec,
+                                    owh_overlay **overlay) {
+    for (int attempt = 0;; ++attempt) {
+        owh_result result =
+            owh_overlay_create_pixel_buffer(sdk, spec, NULL, overlay);
+        if (result.status != OWH_AGENT_NOT_READY || attempt == 300)
+            return result;
+        Sleep(100);
+    }
 }
 
 int main(void) {
@@ -55,9 +69,8 @@ int main(void) {
         spec.height = 128;
         spec.left = 64;
         spec.top = 64;
-        success =
-            checked("create pixel source",
-                    owh_overlay_create_pixel_buffer(sdk, &spec, NULL, &overlay));
+        success = checked("create pixel source",
+                          create_when_ready(sdk, &spec, &overlay));
     }
     if (success)
         success = publish_panel(overlay);

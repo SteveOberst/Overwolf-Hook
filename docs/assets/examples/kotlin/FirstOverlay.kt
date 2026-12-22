@@ -1,8 +1,26 @@
 package examples.overlays
 
+import dev.sxlver.overwolfhook.NativeFailure
 import dev.sxlver.overwolfhook.OverwolfHook
+import dev.sxlver.overwolfhook.PixelBufferOverlay
 import dev.sxlver.overwolfhook.kotlin.overlays
 import dev.sxlver.overwolfhook.model.OverlaySpec
+import dev.sxlver.overwolfhook.model.OwhConstants
+
+// Overwolf loads its overlay component some time after attach. Retry for up to
+// 30 seconds while it is not ready; report every other failure at once.
+private fun createWhenReady(sdk: OverwolfHook, spec: OverlaySpec): PixelBufferOverlay {
+    var attempt = 0
+    while (true) {
+        try {
+            return sdk.overlays.createPixelBuffer(spec)
+        } catch (failure: NativeFailure) {
+            if (failure.statusCode() != OwhConstants.OWH_AGENT_NOT_READY.toInt() ||
+                attempt++ == 300) throw failure
+        }
+        Thread.sleep(100)
+    }
+}
 
 /** Publish one complete BGRA image and keep the overlay open until Enter. */
 fun main() {
@@ -15,7 +33,7 @@ fun main() {
             val spec = OverlaySpec().setWidth(width.toLong())
                 .setHeight(height.toLong())
                 .setLeft(64).setTop(64)
-            sdk.overlays.createPixelBuffer(spec).use { overlay ->
+            createWhenReady(sdk, spec).use { overlay ->
                 val image = ByteArray(sourceStride * height)
                 for (y in 16 until height - 16) {
                     for (x in 16 until width - 16) {

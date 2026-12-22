@@ -1,9 +1,12 @@
+import dev.sxlver.overwolfhook.NativeFailure
 import dev.sxlver.overwolfhook.OverwolfHook
+import dev.sxlver.overwolfhook.PixelBufferOverlay
 import dev.sxlver.overwolfhook.kotlin.overlays
 import dev.sxlver.overwolfhook.model.OverlaySpec
+import dev.sxlver.overwolfhook.model.OwhConstants
 
 private fun publishPanel(
-    overlay: dev.sxlver.overwolfhook.PixelBufferOverlay, width: Int, height: Int,
+    overlay: PixelBufferOverlay, width: Int, height: Int,
 ) {
     val rowBytes = width * 4
     val image = ByteArray(rowBytes * height)
@@ -19,6 +22,21 @@ private fun publishPanel(
     overlay.submit(image)
 }
 
+// Overwolf loads its overlay component some time after attach. Retry for up to
+// 30 seconds while it is not ready; report every other failure at once.
+private fun createWhenReady(sdk: OverwolfHook, spec: OverlaySpec): PixelBufferOverlay {
+    var attempt = 0
+    while (true) {
+        try {
+            return sdk.overlays.createPixelBuffer(spec)
+        } catch (failure: NativeFailure) {
+            if (failure.statusCode() != OwhConstants.OWH_AGENT_NOT_READY.toInt() ||
+                attempt++ == 300) throw failure
+        }
+        Thread.sleep(100)
+    }
+}
+
 fun main() {
     OverwolfHook.open().use { sdk ->
         // Restart mode may close and relaunch Overwolf; see the starter README.
@@ -29,7 +47,7 @@ fun main() {
             val spec = OverlaySpec().setWidth(width.toLong())
                 .setHeight(height.toLong())
                 .setLeft(64).setTop(64)
-            sdk.overlays.createPixelBuffer(spec).use { overlay ->
+            createWhenReady(sdk, spec).use { overlay ->
                 publishPanel(overlay, width, height)
                 println("Image submitted. Check the game window, " +
                     "then press Enter to close.")

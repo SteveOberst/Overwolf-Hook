@@ -1,6 +1,24 @@
-#include <vector>
+#include <chrono>
 #include <iostream>
+#include <thread>
+#include <vector>
 #include <overwolf_hook/overwolf_hook.hpp>
+
+// Overwolf loads its overlay component some time after attach. Retry for up to
+// 30 seconds while it is not ready; report every other failure at once.
+static auto create_when_ready(overwolf_hook::OverwolfHook &sdk,
+                              const owh_overlay_spec &spec) {
+    for (int attempt = 0;; ++attempt) {
+        try {
+            return sdk.overlays().create_pixel_buffer(spec);
+        } catch (const overwolf_hook::NativeError &failure) {
+            if (failure.result().status != OWH_AGENT_NOT_READY ||
+                attempt == 300)
+                throw;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+}
 
 int main() {
     try {
@@ -12,7 +30,7 @@ int main() {
         spec.height = 128;
         spec.left = 64;
         spec.top = 64;
-        auto overlay = sdk.overlays().create_pixel_buffer(spec);
+        auto overlay = create_when_ready(sdk, spec);
         std::vector<std::byte> pixels(spec.width * spec.height * 4);
         for (uint32_t y = 16; y < 112; ++y) {
             for (uint32_t x = 16; x < 240; ++x) {
