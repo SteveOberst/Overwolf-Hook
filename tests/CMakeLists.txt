@@ -13,6 +13,8 @@ file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/.cmake/api/v1/query")
 file(WRITE "${PROJECT_BINARY_DIR}/.cmake/api/v1/query/codemodel-v2" "")
 add_test(NAME architecture.boundaries COMMAND ${Python3_EXECUTABLE}
     "${CMAKE_CURRENT_SOURCE_DIR}/architecture_tests.py" ${architecture_arguments})
+add_test(NAME compat_watch.decisions COMMAND ${Python3_EXECUTABLE}
+    "${CMAKE_CURRENT_SOURCE_DIR}/compat_watch_tests.py")
 if(OWH_REVIEWED_CONSUMER)
     if(NOT EXISTS "${OWH_REVIEWED_CONSUMER}")
         message(FATAL_ERROR "OWH_REVIEWED_CONSUMER does not exist")

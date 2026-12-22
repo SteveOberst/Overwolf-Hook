@@ -27,23 +27,34 @@ void **find_import(HMODULE module) {
     MODULEINFO info{};
     if (!K32GetModuleInformation(GetCurrentProcess(), module, &info, sizeof(info)))
         return nullptr;
-    const std::span<const uint8_t> bytes(static_cast<const uint8_t *>(info.lpBaseOfDll),
-                                         info.SizeOfImage);
+    const auto base = static_cast<uint8_t *>(info.lpBaseOfDll);
+    const size_t offset = startup_import_offset({base, info.SizeOfImage});
+    return offset ? reinterpret_cast<void **>(base + offset) : nullptr;
+}
+void **safe_find_import(HMODULE module) noexcept {
+    __try {
+        return find_import(module);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return nullptr;
+    }
+}
+} // namespace
+size_t startup_import_offset(std::span<const uint8_t> bytes) noexcept {
     IMAGE_NT_HEADERS64 nt{};
     size_t nt_offset = 0;
     if (!platform::pe::mapped_headers(bytes, nt, nt_offset) ||
         nt.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_IMPORT)
-        return nullptr;
+        return 0;
     const auto directory = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
     if (!directory.VirtualAddress ||
         !platform::pe::mapped_rva(bytes, nt, directory.VirtualAddress, directory.Size))
-        return nullptr;
-    void **found = nullptr;
+        return 0;
+    size_t found = 0;
     for (size_t offset = 0; offset + sizeof(IMAGE_IMPORT_DESCRIPTOR) <= directory.Size;
          offset += sizeof(IMAGE_IMPORT_DESCRIPTOR)) {
         IMAGE_IMPORT_DESCRIPTOR descriptor{};
         if (!platform::pe::read(bytes, directory.VirtualAddress + offset, descriptor))
-            return nullptr;
+            return 0;
         if (!descriptor.Name)
             return found;
         if (!descriptor.OriginalFirstThunk || !descriptor.FirstThunk)
@@ -54,7 +65,7 @@ void **find_import(HMODULE module) {
             const size_t address_slot = size_t{descriptor.FirstThunk} + i * sizeof(thunk);
             if (!platform::pe::read(bytes, name_slot, thunk) ||
                 !platform::pe::fits(address_slot, sizeof(void *), bytes.size()))
-                return nullptr;
+                return 0;
             if (!thunk.u1.AddressOfData)
                 break;
             if (IMAGE_SNAP_BY_ORDINAL64(thunk.u1.Ordinal))
@@ -62,24 +73,16 @@ void **find_import(HMODULE module) {
             const auto name_rva = thunk.u1.AddressOfData + offsetof(IMAGE_IMPORT_BY_NAME, Name);
             constexpr char wanted[] = "GetProcAddress";
             if (!platform::pe::fits(name_rva, sizeof(wanted), bytes.size()))
-                return nullptr;
+                return 0;
             if (std::memcmp(bytes.data() + name_rva, wanted, sizeof(wanted)) != 0)
                 continue;
             if (found || address_slot % alignof(void *))
-                return nullptr;
-            found = reinterpret_cast<void **>(reinterpret_cast<uint8_t *>(module) + address_slot);
+                return 0;
+            found = address_slot;
         }
     }
-    return nullptr; // unterminated import descriptor array
+    return 0; // unterminated import descriptor array
 }
-void **safe_find_import(HMODULE module) noexcept {
-    __try {
-        return find_import(module);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return nullptr;
-    }
-}
-} // namespace
 bool arm_startup_bridge(HMODULE server, StartupLookup callback) noexcept {
     std::lock_guard lock(installation);
     if (attempted)
