@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "results": {
+    "0.318.0.12": {
+      "abde3460a415d8f4": {
+        "sdk": "main",
+        "checked_at": "2026-12-22T10:00:04+00:00",
+        "checks": {
+          "overlay_common": true,
+          "overlay_lifecycle": true,
+          "overlay_pixel_buffer": true,
+          "overlay_shared_texture": true,
+          "startup_bridge": true,
+          "game_events": true,
+          "game_state": true
+        },
+        "passed": true
+      }
+    },
+    "0.319.0.6": {
+      "abde3460a415d8f4": {
+        "sdk": "main",
+        "checked_at": "2026-12-22T10:00:13+00:00",
+        "checks": {
+          "overlay_common": true,
+          "overlay_lifecycle": true,
+          "overlay_pixel_buffer": true,
+          "overlay_shared_texture": true,
+          "startup_bridge": true,
+          "game_events": true,
+          "game_state": true
+        },
+        "passed": true
+      }
+    }
+  },
+  "last_checked": "2026-12-26T06:30:13+00:00",
+  "overwolf": [
+    {
+      "channel": "current",
+      "version": "0.319.0.6",
+      "percent": 100
+    }
+  ],
+  "sdk": [
+    {
+      "name": "v1.1.0",
+      "fingerprint": "abde3460a415d8f4"
+    },
+    {
+      "name": "main",
+      "fingerprint": "abde3460a415d8f4"
+    }
+  ]
+}
